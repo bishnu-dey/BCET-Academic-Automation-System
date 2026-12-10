@@ -1,0 +1,55 @@
+name: BCET Academic System CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Configure development environment
+        working-directory: backend
+        run: cp .env.example .env
+
+      - name: Generate Prisma client, push schema, and seed database
+        working-directory: backend
+        run: |
+          npx prisma generate
+          npx prisma db push
+          npx tsx prisma/seed.ts
+
+      - name: Run backend unit and API tests
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend TypeScript
+        working-directory: backend
+        run: npm run build
+
+      - name: Build frontend Vite bundle
+        working-directory: frontend
+        run: npm run build

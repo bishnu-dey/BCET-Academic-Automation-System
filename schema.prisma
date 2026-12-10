@@ -1,0 +1,388 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  username      String    @unique
+  passwordHash  String
+  role          String    // ADMIN, FACULTY, STUDENT
+  status        String    @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED
+  lastLogin     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  studentProfile StudentProfile?
+  facultyProfile FacultyProfile?
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  passwordResets PasswordResetToken[]
+}
+
+model Department {
+  id          String   @id @default(uuid())
+  code        String   @unique // e.g. CSE, IT, ECE, ME, CE, EE
+  name        String   // e.g. Computer Science & Engineering
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  students    StudentProfile[]
+  faculty     FacultyProfile[]
+  subjects    Subject[]
+  classSections ClassSection[]
+}
+
+model AcademicSession {
+  id        String   @id @default(uuid())
+  name      String   @unique // e.g. "2026-2027"
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classSections      ClassSection[]
+  studentProfiles    StudentProfile[]
+  facultyAssignments FacultyAssignment[]
+  examinations       Examination[]
+}
+
+model Semester {
+  id            String   @id @default(uuid())
+  number        Int      @unique // 1 to 8
+  name          String   // e.g. "Semester 5"
+  
+  students      StudentProfile[]
+  subjects      Subject[]
+  classSections ClassSection[]
+  examinations  Examination[]
+}
+
+model ClassSection {
+  id                String   @id @default(uuid())
+  name              String   // e.g. "CSE-A"
+  departmentId      String
+  semesterId        String
+  academicSessionId String
+  roomNumber        String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  department        Department        @relation(fields: [departmentId], references: [id])
+  semester          Semester          @relation(fields: [semesterId], references: [id])
+  academicSession   AcademicSession   @relation(fields: [academicSessionId], references: [id])
+  
+  students          StudentProfile[]
+  facultyAssignments FacultyAssignment[]
+  classSessions     ClassSession[]
+  assignments       Assignment[]
+  timetableEntries  TimetableEntry[]
+
+  @@unique([name, departmentId, semesterId, academicSessionId])
+}
+
+model StudentProfile {
+  id                String   @id @default(uuid())
+  userId            String   @unique
+  studentId         String   @unique // e.g. BCET2026CS101
+  rollNumber        String   // e.g. 10101
+  fullName          String
+  departmentId      String
+  semesterId        String
+  classSectionId    String
+  academicSessionId String
+  enrollmentDate    DateTime @default(now())
+  phone             String?
+  accountStatus     String   @default("ACTIVE") // ACTIVE, INACTIVE
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department        Department      @relation(fields: [departmentId], references: [id])
+  semester          Semester        @relation(fields: [semesterId], references: [id])
+  classSection      ClassSection    @relation(fields: [classSectionId], references: [id])
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id])
+
+  attendanceRecords AttendanceRecord[]
+  marks             StudentMark[]
+  submissions       AssignmentSubmission[]
+}
+
+model FacultyProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  facultyId      String   @unique // e.g. BCET-FAC-CSE-01
+  fullName       String
+  departmentId   String
+  designation    String   // Assistant Professor, Associate Professor, Professor, HOD
+  phone          String?
+  accountStatus  String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department     Department    @relation(fields: [departmentId], references: [id])
+  
+  assignments    FacultyAssignment[]
+  classSessions  ClassSession[]
+  materials      StudyMaterial[]
+  assignmentsGiven Assignment[]
+  timetableEntries TimetableEntry[]
+}
+
+model Subject {
+  id           String   @id @default(uuid())
+  code         String   @unique // e.g. CS501
+  name         String   // e.g. Database Management Systems
+  departmentId String
+  semesterId   String
+  credits      Int      @default(4)
+  type         String   @default("THEORY") // THEORY, PRACTICAL, SEMINAR
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  department   Department   @relation(fields: [departmentId], references: [id])
+  semester     Semester     @relation(fields: [semesterId], references: [id])
+
+  facultyAssignments FacultyAssignment[]
+  classSessions     ClassSession[]
+  assessments       Assessment[]
+  materials         StudyMaterial[]
+  assignments       Assignment[]
+  timetableEntries  TimetableEntry[]
+}
+
+model FacultyAssignment {
+  id                String   @id @default(uuid())
+  facultyId         String
+  subjectId         String
+  classSectionId    String
+  academicSessionId String
+  role              String   @default("PRIMARY_INSTRUCTOR")
+  createdAt         DateTime @default(now())
+
+  faculty           FacultyProfile  @relation(fields: [facultyId], references: [id])
+  subject           Subject         @relation(fields: [subjectId], references: [id])
+  classSection      ClassSection    @relation(fields: [classSectionId], references: [id])
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id])
+
+  @@unique([facultyId, subjectId, classSectionId, academicSessionId])
+}
+
+model ClassSession {
+  id             String   @id @default(uuid())
+  classSectionId String
+  subjectId      String
+  facultyId      String
+  sessionDate    DateTime
+  startTime      String   // e.g. "09:30"
+  endTime        String   // e.g. "10:30"
+  topic          String?
+  status         String   @default("CONDUCTED") // CONDUCTED, CANCELLED
+  createdById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  classSection   ClassSection   @relation(fields: [classSectionId], references: [id])
+  subject        Subject        @relation(fields: [subjectId], references: [id])
+  faculty        FacultyProfile @relation(fields: [facultyId], references: [id])
+  attendance     AttendanceRecord[]
+
+  @@unique([classSectionId, subjectId, sessionDate, startTime])
+}
+
+model AttendanceRecord {
+  id             String   @id @default(uuid())
+  classSessionId String
+  studentId      String
+  status         String   // PRESENT, ABSENT
+  remarks        String?
+  recordedById   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  classSession   ClassSession   @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classSessionId, studentId])
+}
+
+model Examination {
+  id                String   @id @default(uuid())
+  name              String   // e.g. "Mid-Term Examination Autumn 2026"
+  academicSessionId String
+  semesterId        String
+  examType          String   // MID_TERM, END_TERM, CLASS_TEST
+  startDate         DateTime
+  endDate           DateTime
+  isPublished       Boolean  @default(false)
+  publishedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id])
+  semester          Semester        @relation(fields: [semesterId], references: [id])
+  assessments       Assessment[]
+}
+
+model Assessment {
+  id            String   @id @default(uuid())
+  examinationId String
+  subjectId     String
+  maxMarks      Float    @default(100)
+  passingMarks  Float    @default(40)
+  weightage     Float    @default(100) // percentage
+  createdAt     DateTime @default(now())
+
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  subject       Subject     @relation(fields: [subjectId], references: [id])
+  studentMarks  StudentMark[]
+
+  @@unique([examinationId, subjectId])
+}
+
+model StudentMark {
+  id            String   @id @default(uuid())
+  assessmentId  String
+  studentId     String
+  marksObtained Float
+  status        String   @default("DRAFT") // DRAFT, SUBMITTED, PUBLISHED
+  enteredById   String
+  remarks       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  assessment    Assessment     @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  student       StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, studentId])
+}
+
+model Assignment {
+  id             String   @id @default(uuid())
+  title          String
+  description    String
+  subjectId      String
+  classSectionId String
+  facultyId      String
+  maxMarks       Float    @default(100)
+  dueDate        DateTime
+  status         String   @default("PUBLISHED") // DRAFT, PUBLISHED, CLOSED
+  attachmentUrl  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  subject        Subject        @relation(fields: [subjectId], references: [id])
+  classSection   ClassSection   @relation(fields: [classSectionId], references: [id])
+  faculty        FacultyProfile @relation(fields: [facultyId], references: [id])
+  submissions    AssignmentSubmission[]
+}
+
+model AssignmentSubmission {
+  id             String   @id @default(uuid())
+  assignmentId   String
+  studentId      String
+  submittedAt    DateTime @default(now())
+  status         String   @default("SUBMITTED") // SUBMITTED, LATE, REVIEWED
+  marksAwarded   Float?
+  feedback       String?
+  submissionText String?
+  fileUrl        String?
+  updatedAt      DateTime @updatedAt
+
+  assignment     Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+}
+
+model StudyMaterial {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  subjectId   String
+  facultyId   String
+  fileUrl     String
+  fileType    String   // PDF, PPT, DOC, LINK
+  uploadDate  DateTime @default(now())
+
+  subject     Subject        @relation(fields: [subjectId], references: [id])
+  faculty     FacultyProfile @relation(fields: [facultyId], references: [id])
+}
+
+model TimetableEntry {
+  id             String   @id @default(uuid())
+  classSectionId String
+  subjectId      String
+  facultyId      String
+  dayOfWeek      String   // MON, TUE, WED, THU, FRI, SAT
+  startTime      String   // e.g. "09:30"
+  endTime        String   // e.g. "10:30"
+  classroom      String?  // e.g. "Room 302", "Lab 2"
+
+  classSection   ClassSection   @relation(fields: [classSectionId], references: [id])
+  subject        Subject        @relation(fields: [subjectId], references: [id])
+  faculty        FacultyProfile @relation(fields: [facultyId], references: [id])
+
+  @@unique([classSectionId, dayOfWeek, startTime])
+}
+
+model Notice {
+  id          String   @id @default(uuid())
+  title       String
+  category    String   // ACADEMIC, EXAM, GENERAL, EVENT
+  priority    String   @default("NORMAL") // LOW, NORMAL, HIGH
+  content     String
+  isPublished Boolean  @default(true)
+  publishDate DateTime @default(now())
+  attachmentUrl String?
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, SUCCESS, WARNING, ALERT
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String   // CREATE, UPDATE, DELETE, LOGIN, ATTENDANCE_MARKED, MARKS_PUBLISHED
+  entity    String   // USER, STUDENT, FACULTY, ATTENDANCE, RESULT, ASSIGNMENT
+  entityId  String?
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

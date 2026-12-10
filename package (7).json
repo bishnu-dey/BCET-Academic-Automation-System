@@ -1,0 +1,27 @@
+{
+  "name": "bcet-academic-automation-system",
+  "version": "1.0.0",
+  "description": "BCET Academic Automation System - Bengal College of Engineering and Technology, Durgapur",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "start": "node backend/dist/server.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "vercel-build": "npm --prefix backend run db:generate && npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test",
+    "db:push": "npm --prefix backend run db:push",
+    "db:seed": "npm --prefix backend run db:seed"
+  },
+  "keywords": [
+    "bcet",
+    "academic-automation",
+    "college-erp",
+    "attendance-management",
+    "examination-system"
+  ],
+  "author": "Bengal College of Engineering and Technology",
+  "license": "ISC"
+}
